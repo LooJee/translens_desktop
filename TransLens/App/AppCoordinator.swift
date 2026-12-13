@@ -274,6 +274,9 @@ final class AppCoordinator {
     // MARK: - Private Helpers
 
     private func setupSystemMonitors() {
+        mouseMonitor.shouldIgnoreMouseDown = { [weak self] point in
+            self?.hoverTriggerController.contains(screenPoint: point) ?? false
+        }
         mouseMonitor.onSelectionDetected = { [weak self] text, point in
             guard let self else { return }
             self.hoverTriggerController.show(text: text, near: point) { [weak self] capturedText, capturedPoint in
@@ -287,6 +290,10 @@ final class AppCoordinator {
         }
         mouseMonitor.onDismissRequested = { [weak self] in
             self?.hoverTriggerController.hide()
+        }
+
+        permissionsManager.onAccessibilityGranted = { [weak self] in
+            self?.mouseMonitor.restart()
         }
 
         hotkeysManager.register(

@@ -218,4 +218,29 @@ struct CoreLogicTests {
         let cleared = await store.clear(now: day2)
         #expect(cleared.total.totalTokens == 0)
     }
+
+    // MARK: - Hover Selection Helpers
+
+    @MainActor
+    @Test("AccessibilitySelectionReader.isIgnoredControlRole filters UI chrome and allows text roles")
+    func testIgnoredControlRole() {
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXButton") == true)
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXScrollBar") == true)
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXTitleBar") == true)
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXTabButton") == true)
+
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXStaticText") == false)
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXTextArea") == false)
+        #expect(AccessibilitySelectionReader.isIgnoredControlRole("AXWebArea") == false)
+    }
+
+    @MainActor
+    @Test("GlobalMouseSelectionMonitor.shouldCheckSelection detects drag, double click, and shift click")
+    func testShouldCheckSelection() {
+        #expect(GlobalMouseSelectionMonitor.shouldCheckSelection(dragDistance: 0, clickCount: 1, shiftHeld: false) == false)
+        #expect(GlobalMouseSelectionMonitor.shouldCheckSelection(dragDistance: 4.9, clickCount: 1, shiftHeld: false) == false)
+        #expect(GlobalMouseSelectionMonitor.shouldCheckSelection(dragDistance: 5.0, clickCount: 1, shiftHeld: false) == true)
+        #expect(GlobalMouseSelectionMonitor.shouldCheckSelection(dragDistance: 0, clickCount: 2, shiftHeld: false) == true)
+        #expect(GlobalMouseSelectionMonitor.shouldCheckSelection(dragDistance: 0, clickCount: 1, shiftHeld: true) == true)
+    }
 }

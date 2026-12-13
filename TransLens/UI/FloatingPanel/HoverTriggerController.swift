@@ -6,6 +6,12 @@ private final class NonActivatingTriggerPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
 private struct HoverTriggerButtonView: View {
     let onTap: () -> Void
     @State private var isHovered = false
@@ -24,9 +30,10 @@ private struct HoverTriggerButtonView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(.white.opacity(0.18), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.25), radius: 6, x: 0, y: 3)
+                .shadow(color: .black.opacity(0.25), radius: 5, x: 0, y: 2)
         }
         .buttonStyle(.plain)
+        .frame(width: 40, height: 40)
         .onHover { hovering in
             isHovered = hovering
         }
@@ -42,23 +49,28 @@ final class HoverTriggerController {
     private var pendingPoint: NSPoint = .zero
     private var onTrigger: ((_ text: String, _ point: NSPoint) -> Void)?
 
+    func contains(screenPoint: NSPoint) -> Bool {
+        guard let panel, panel.isVisible else { return false }
+        return panel.frame.insetBy(dx: -4, dy: -4).contains(screenPoint)
+    }
+
     func show(text: String, near screenPoint: NSPoint, onTrigger: @escaping (_ text: String, _ point: NSPoint) -> Void) {
         self.pendingText = text
         self.pendingPoint = screenPoint
         self.onTrigger = onTrigger
 
         let panel = ensurePanel()
-        let hosting = NSHostingView(rootView: HoverTriggerButtonView { [weak self] in
+        let hosting = FirstMouseHostingView(rootView: HoverTriggerButtonView { [weak self] in
             guard let self else { return }
             let capturedText = self.pendingText
             let capturedPoint = self.pendingPoint
             self.hide()
             self.onTrigger?(capturedText, capturedPoint)
         })
-        hosting.frame = NSRect(x: 0, y: 0, width: 34, height: 34)
+        hosting.frame = NSRect(x: 0, y: 0, width: 40, height: 40)
         panel.contentView = hosting
 
-        let frame = clampedFrame(near: screenPoint, size: NSSize(width: 34, height: 34))
+        let frame = clampedFrame(near: screenPoint, size: NSSize(width: 40, height: 40))
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
 
@@ -79,13 +91,13 @@ final class HoverTriggerController {
     private func ensurePanel() -> NonActivatingTriggerPanel {
         if let panel { return panel }
         let p = NonActivatingTriggerPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 34, height: 34),
+            contentRect: NSRect(x: 0, y: 0, width: 40, height: 40),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         p.isFloatingPanel = true
-        p.level = .popUpMenu
+        p.level = .statusBar
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = false
@@ -99,15 +111,15 @@ final class HoverTriggerController {
         let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }) ?? NSScreen.main
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
 
-        var x = point.x + 10
+        var x = point.x + 8
         if x + size.width > visible.maxX - 8 {
-            x = point.x - size.width - 10
+            x = point.x - size.width - 8
         }
         x = max(visible.minX + 8, min(visible.maxX - size.width - 8, x))
 
-        var y = point.y - size.height - 12
+        var y = point.y - size.height - 8
         if y < visible.minY + 8 {
-            y = point.y + 12
+            y = point.y + 8
         }
         y = max(visible.minY + 8, min(visible.maxY - size.height - 8, y))
 

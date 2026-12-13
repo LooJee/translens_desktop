@@ -10,14 +10,26 @@ final class PermissionsManager {
     private(set) var isAccessibilityGranted: Bool = false
     private(set) var isScreenRecordingGranted: Bool = false
     private var pollTimer: Timer?
+    private var trustMonitorTimer: Timer?
+
+    var onAccessibilityGranted: (() -> Void)?
 
     init() {
         refresh()
+        if !isAccessibilityGranted {
+            startTrustMonitor()
+        }
     }
 
     func refresh() {
+        let wasGranted = isAccessibilityGranted
         isAccessibilityGranted = AXIsProcessTrusted()
         isScreenRecordingGranted = CGPreflightScreenCaptureAccess()
+
+        if !wasGranted && isAccessibilityGranted {
+            stopTrustMonitor()
+            onAccessibilityGranted?()
+        }
     }
 
     func startPolling(interval: TimeInterval = 2.0) {
@@ -33,6 +45,20 @@ final class PermissionsManager {
     func stopPolling() {
         pollTimer?.invalidate()
         pollTimer = nil
+    }
+
+    private func startTrustMonitor() {
+        stopTrustMonitor()
+        trustMonitorTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refresh()
+            }
+        }
+    }
+
+    private func stopTrustMonitor() {
+        trustMonitorTimer?.invalidate()
+        trustMonitorTimer = nil
     }
 
     @discardableResult

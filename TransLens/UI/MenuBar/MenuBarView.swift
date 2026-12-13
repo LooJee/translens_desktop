@@ -94,6 +94,28 @@ struct MenuBarView: View {
                 ))
                 .font(.system(size: 12))
 
+                if coordinator.settingsStore.settings.enableHoverTrigger && !coordinator.permissionsManager.isAccessibilityGranted {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                        Text("划词悬浮按钮需开启辅助功能权限")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button("前往授权") {
+                            _ = coordinator.permissionsManager.requestAccessibilityPrompt()
+                            coordinator.permissionsManager.openAccessibilitySettings()
+                        }
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                }
+
                 Toggle("单词词典详情卡", isOn: Binding(
                     get: { coordinator.settingsStore.settings.wordCard.enabled },
                     set: { coordinator.settingsStore.settings.wordCard.enabled = $0 }

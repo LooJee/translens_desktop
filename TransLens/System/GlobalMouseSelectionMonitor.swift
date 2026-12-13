@@ -6,10 +6,14 @@ final class GlobalMouseSelectionMonitor {
     private let selectionReader: AccessibilitySelectionReader
     private var monitors: [Any] = []
     private var mouseDownPoint: NSPoint?
+    private var mouseDownPID: pid_t?
+    private var mouseDownWindowFrame: CGRect?
+    private var mouseDownOnNonTextControl = false
     private var checkTask: Task<Void, Never>?
     private var excludedBundleIDs: Set<String> = []
     private var isEnabled: Bool = false
 
+    var shouldIgnoreMouseDown: ((_ screenPoint: NSPoint) -> Bool)?
     var onSelectionDetected: ((_ text: String, _ screenPoint: NSPoint) -> Void)?
     var onDismissRequested: (() -> Void)?
 
@@ -17,8 +21,16 @@ final class GlobalMouseSelectionMonitor {
         self.selectionReader = selectionReader
     }
 
+    static func shouldCheckSelection(dragDistance: CGFloat, clickCount: Int, shiftHeld: Bool) -> Bool {
+        dragDistance >= 5 || clickCount >= 2 || shiftHeld
+    }
+
     func configure(enabled: Bool, excludedBundleIDs: [String]) {
-        self.excludedBundleIDs = Set(excludedBundleIDs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        self.excludedBundleIDs = Set(
+            excludedBundleIDs
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
         if enabled != isEnabled {
             isEnabled = enabled
             if enabled {
@@ -27,6 +39,11 @@ final class GlobalMouseSelectionMonitor {
                 stop()
             }
         }
+    }
+
+    func restart() {
+        guard isEnabled else { return }
+        start()
     }
 
     func stop() {
@@ -51,8 +68,9 @@ final class GlobalMouseSelectionMonitor {
 
         if let upMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] event in
             let clickCount = event.clickCount
+            let shiftHeld = event.modifierFlags.contains(.shift)
             Task { @MainActor in
-                self?.handleMouseUp(clickCount: clickCount)
+                self?.handleMouseUp(clickCount: clickCount, shiftHeld: shiftHeld)
             }
         }) {
             monitors.append(upMonitor)
@@ -69,39 +87,85 @@ final class GlobalMouseSelectionMonitor {
     }
 
     private func handleMouseDown() {
+        let point = NSEvent.mouseLocation
+        if shouldIgnoreMouseDown?(point) == true {
+            return
+        }
+
         checkTask?.cancel()
-        mouseDownPoint = NSEvent.mouseLocation
+        mouseDownPoint = point
+        if let app = NSWorkspace.shared.frontmostApplication {
+            let pid = app.processIdentifier
+            mouseDownPID = pid
+            mouseDownWindowFrame = selectionReader.focusedWindowFrame(for: pid)
+            mouseDownOnNonTextControl = selectionReader.isNonTextControlAt(screenPoint: point, pid: pid)
+        } else {
+            mouseDownPID = nil
+            mouseDownWindowFrame = nil
+            mouseDownOnNonTextControl = false
+        }
+
         onDismissRequested?()
     }
 
-    private func handleMouseUp(clickCount: Int) {
+    private func handleMouseUp(clickCount: Int, shiftHeld: Bool) {
         guard isEnabled else { return }
-        if let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier {
-            if frontmost == Bundle.main.bundleIdentifier || excludedBundleIDs.contains(frontmost) {
+        let upPoint = NSEvent.mouseLocation
+
+        if shouldIgnoreMouseDown?(upPoint) == true {
+            mouseDownPoint = nil
+            return
+        }
+
+        if let app = NSWorkspace.shared.frontmostApplication {
+            let bundleId = app.bundleIdentifier ?? ""
+            if bundleId == Bundle.main.bundleIdentifier || excludedBundleIDs.contains(bundleId) {
+                mouseDownPoint = nil
+                return
+            }
+
+            if mouseDownOnNonTextControl {
+                mouseDownPoint = nil
+                return
+            }
+
+            if let downPID = mouseDownPID, downPID == app.processIdentifier,
+               let downFrame = mouseDownWindowFrame,
+               let upFrame = selectionReader.focusedWindowFrame(for: downPID),
+               downFrame != upFrame {
+                mouseDownPoint = nil
                 return
             }
         }
 
-        let upPoint = NSEvent.mouseLocation
-        let draggedEnough: Bool
+        let dragDistance: CGFloat
         if let down = mouseDownPoint {
-            let dist = hypot(upPoint.x - down.x, upPoint.y - down.y)
-            draggedEnough = dist >= 10
+            dragDistance = hypot(upPoint.x - down.x, upPoint.y - down.y)
         } else {
-            draggedEnough = false
+            dragDistance = 0
         }
         mouseDownPoint = nil
+        mouseDownPID = nil
+        mouseDownWindowFrame = nil
+        mouseDownOnNonTextControl = false
 
-        guard draggedEnough || clickCount >= 2 else { return }
+        guard Self.shouldCheckSelection(dragDistance: dragDistance, clickCount: clickCount, shiftHeld: shiftHeld) else {
+            return
+        }
 
         checkTask?.cancel()
         checkTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(75))
+            try? await Task.sleep(for: .milliseconds(90))
             guard !Task.isCancelled, let self else { return }
-            guard let text = self.selectionReader.readSelectedTextAXOnly() else { return }
+            guard let text = await self.selectionReader.readSelectedTextForHover(
+                at: upPoint,
+                allowClipboardFallback: true
+            ) else {
+                return
+            }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, trimmed.count <= 2000 else { return }
-            self.onSelectionDetected?(trimmed, NSEvent.mouseLocation)
+            self.onSelectionDetected?(trimmed, upPoint)
         }
     }
 }
