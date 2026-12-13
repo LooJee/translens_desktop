@@ -1,0 +1,65 @@
+name: TransLens
+options:
+  bundleIdPrefix: com.loojee
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  defaultConfig: Debug
+
+packages:
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 2.2.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.6.0
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: false
+
+targets:
+  TransLens:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: TransLens
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/TransLens.entitlements"
+    dependencies:
+      - package: KeyboardShortcuts
+      - package: Sparkle
+    entitlements:
+      path: TransLens/Resources/TransLens.entitlements
+    settings:
+      base:
+        INFOPLIST_FILE: TransLens/Resources/Info.plist
+        PRODUCT_NAME: TransLens
+        PRODUCT_BUNDLE_IDENTIFIER: com.loojee.translens
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+
+  TransLensTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: TransLensTests
+    dependencies:
+      - target: TransLens
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        PRODUCT_BUNDLE_IDENTIFIER: com.loojee.translens.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/TransLens.app/Contents/MacOS/TransLens"
+        BUNDLE_LOADER: "$(TEST_HOST)"

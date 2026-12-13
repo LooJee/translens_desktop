@@ -1,0 +1,19 @@
+# Build & distribution artifacts
+dist/
+build/
+.build/
+DerivedData/
+*.dSYM
+*.dmg
+*.zip
+
+# Xcode user-specific state
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# macOS & SwiftPM
+.DS_Store
+.swiftpm/
+Package.resolved
